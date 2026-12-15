@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 Please choose versions by [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+- fix: keep the apply consumer's committed offset across pod restarts by storing consumer-group offsets in Kafka instead of the pod-local BoltDB under the ephemeral /data emptyDir; a restart now resumes at the last processed offset instead of replaying from offset(oldest)
+
 ## v0.27.5
 
 - chore: update go module dependencies

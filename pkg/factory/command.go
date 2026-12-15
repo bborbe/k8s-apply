@@ -7,7 +7,6 @@ package factory
 import (
 	"time"
 
-	"github.com/bborbe/cqrs/cdb"
 	libkafka "github.com/bborbe/kafka"
 	libkv "github.com/bborbe/kv"
 	"github.com/bborbe/log"
@@ -44,20 +43,14 @@ func CreateCommandConsumer(
 		healthCheckTimeout,
 		5*time.Second,
 	)
-	return cdb.RunCommandConsumerTxDefault(
+	return command.NewCommandConsumer(
 		saramaClientProvider,
 		syncProducer,
 		db,
-		apply.SchemaID,
+		stage,
 		config.TopicPrefix,
-		false,
-		cdb.CommandObjectExecutorTxs{
-			command.NewCommandObjectExecutorApply(
-				stage,
-				apply.NewComponentResolver(repoDir),
-				applier,
-				logSamplerFactory,
-			),
-		},
+		repoDir,
+		applier,
+		logSamplerFactory,
 	)
 }
