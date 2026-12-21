@@ -9,11 +9,12 @@ import (
 )
 
 type DeploymentClient struct {
-	ImagesStub        func(context.Context, string) (apply.ContainerImages, error)
+	ImagesStub        func(context.Context, string, string) (apply.ContainerImages, error)
 	imagesMutex       sync.RWMutex
 	imagesArgsForCall []struct {
 		arg1 context.Context
 		arg2 string
+		arg3 string
 	}
 	imagesReturns struct {
 		result1 apply.ContainerImages
@@ -23,12 +24,13 @@ type DeploymentClient struct {
 		result1 apply.ContainerImages
 		result2 error
 	}
-	SetImagesStub        func(context.Context, string, apply.ContainerImages) error
+	SetImagesStub        func(context.Context, string, string, apply.ContainerImages) error
 	setImagesMutex       sync.RWMutex
 	setImagesArgsForCall []struct {
 		arg1 context.Context
 		arg2 string
-		arg3 apply.ContainerImages
+		arg3 string
+		arg4 apply.ContainerImages
 	}
 	setImagesReturns struct {
 		result1 error
@@ -36,11 +38,12 @@ type DeploymentClient struct {
 	setImagesReturnsOnCall map[int]struct {
 		result1 error
 	}
-	StatusStub        func(context.Context, string) (*apply.DeploymentStatus, error)
+	StatusStub        func(context.Context, string, string) (*apply.DeploymentStatus, error)
 	statusMutex       sync.RWMutex
 	statusArgsForCall []struct {
 		arg1 context.Context
 		arg2 string
+		arg3 string
 	}
 	statusReturns struct {
 		result1 *apply.DeploymentStatus
@@ -54,19 +57,20 @@ type DeploymentClient struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *DeploymentClient) Images(arg1 context.Context, arg2 string) (apply.ContainerImages, error) {
+func (fake *DeploymentClient) Images(arg1 context.Context, arg2 string, arg3 string) (apply.ContainerImages, error) {
 	fake.imagesMutex.Lock()
 	ret, specificReturn := fake.imagesReturnsOnCall[len(fake.imagesArgsForCall)]
 	fake.imagesArgsForCall = append(fake.imagesArgsForCall, struct {
 		arg1 context.Context
 		arg2 string
-	}{arg1, arg2})
+		arg3 string
+	}{arg1, arg2, arg3})
 	stub := fake.ImagesStub
 	fakeReturns := fake.imagesReturns
-	fake.recordInvocation("Images", []interface{}{arg1, arg2})
+	fake.recordInvocation("Images", []interface{}{arg1, arg2, arg3})
 	fake.imagesMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2)
+		return stub(arg1, arg2, arg3)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -80,17 +84,17 @@ func (fake *DeploymentClient) ImagesCallCount() int {
 	return len(fake.imagesArgsForCall)
 }
 
-func (fake *DeploymentClient) ImagesCalls(stub func(context.Context, string) (apply.ContainerImages, error)) {
+func (fake *DeploymentClient) ImagesCalls(stub func(context.Context, string, string) (apply.ContainerImages, error)) {
 	fake.imagesMutex.Lock()
 	defer fake.imagesMutex.Unlock()
 	fake.ImagesStub = stub
 }
 
-func (fake *DeploymentClient) ImagesArgsForCall(i int) (context.Context, string) {
+func (fake *DeploymentClient) ImagesArgsForCall(i int) (context.Context, string, string) {
 	fake.imagesMutex.RLock()
 	defer fake.imagesMutex.RUnlock()
 	argsForCall := fake.imagesArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *DeploymentClient) ImagesReturns(result1 apply.ContainerImages, result2 error) {
@@ -119,20 +123,21 @@ func (fake *DeploymentClient) ImagesReturnsOnCall(i int, result1 apply.Container
 	}{result1, result2}
 }
 
-func (fake *DeploymentClient) SetImages(arg1 context.Context, arg2 string, arg3 apply.ContainerImages) error {
+func (fake *DeploymentClient) SetImages(arg1 context.Context, arg2 string, arg3 string, arg4 apply.ContainerImages) error {
 	fake.setImagesMutex.Lock()
 	ret, specificReturn := fake.setImagesReturnsOnCall[len(fake.setImagesArgsForCall)]
 	fake.setImagesArgsForCall = append(fake.setImagesArgsForCall, struct {
 		arg1 context.Context
 		arg2 string
-		arg3 apply.ContainerImages
-	}{arg1, arg2, arg3})
+		arg3 string
+		arg4 apply.ContainerImages
+	}{arg1, arg2, arg3, arg4})
 	stub := fake.SetImagesStub
 	fakeReturns := fake.setImagesReturns
-	fake.recordInvocation("SetImages", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("SetImages", []interface{}{arg1, arg2, arg3, arg4})
 	fake.setImagesMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2, arg3)
+		return stub(arg1, arg2, arg3, arg4)
 	}
 	if specificReturn {
 		return ret.result1
@@ -146,17 +151,17 @@ func (fake *DeploymentClient) SetImagesCallCount() int {
 	return len(fake.setImagesArgsForCall)
 }
 
-func (fake *DeploymentClient) SetImagesCalls(stub func(context.Context, string, apply.ContainerImages) error) {
+func (fake *DeploymentClient) SetImagesCalls(stub func(context.Context, string, string, apply.ContainerImages) error) {
 	fake.setImagesMutex.Lock()
 	defer fake.setImagesMutex.Unlock()
 	fake.SetImagesStub = stub
 }
 
-func (fake *DeploymentClient) SetImagesArgsForCall(i int) (context.Context, string, apply.ContainerImages) {
+func (fake *DeploymentClient) SetImagesArgsForCall(i int) (context.Context, string, string, apply.ContainerImages) {
 	fake.setImagesMutex.RLock()
 	defer fake.setImagesMutex.RUnlock()
 	argsForCall := fake.setImagesArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
 }
 
 func (fake *DeploymentClient) SetImagesReturns(result1 error) {
@@ -182,19 +187,20 @@ func (fake *DeploymentClient) SetImagesReturnsOnCall(i int, result1 error) {
 	}{result1}
 }
 
-func (fake *DeploymentClient) Status(arg1 context.Context, arg2 string) (*apply.DeploymentStatus, error) {
+func (fake *DeploymentClient) Status(arg1 context.Context, arg2 string, arg3 string) (*apply.DeploymentStatus, error) {
 	fake.statusMutex.Lock()
 	ret, specificReturn := fake.statusReturnsOnCall[len(fake.statusArgsForCall)]
 	fake.statusArgsForCall = append(fake.statusArgsForCall, struct {
 		arg1 context.Context
 		arg2 string
-	}{arg1, arg2})
+		arg3 string
+	}{arg1, arg2, arg3})
 	stub := fake.StatusStub
 	fakeReturns := fake.statusReturns
-	fake.recordInvocation("Status", []interface{}{arg1, arg2})
+	fake.recordInvocation("Status", []interface{}{arg1, arg2, arg3})
 	fake.statusMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2)
+		return stub(arg1, arg2, arg3)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -208,17 +214,17 @@ func (fake *DeploymentClient) StatusCallCount() int {
 	return len(fake.statusArgsForCall)
 }
 
-func (fake *DeploymentClient) StatusCalls(stub func(context.Context, string) (*apply.DeploymentStatus, error)) {
+func (fake *DeploymentClient) StatusCalls(stub func(context.Context, string, string) (*apply.DeploymentStatus, error)) {
 	fake.statusMutex.Lock()
 	defer fake.statusMutex.Unlock()
 	fake.StatusStub = stub
 }
 
-func (fake *DeploymentClient) StatusArgsForCall(i int) (context.Context, string) {
+func (fake *DeploymentClient) StatusArgsForCall(i int) (context.Context, string, string) {
 	fake.statusMutex.RLock()
 	defer fake.statusMutex.RUnlock()
 	argsForCall := fake.statusArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *DeploymentClient) StatusReturns(result1 *apply.DeploymentStatus, result2 error) {

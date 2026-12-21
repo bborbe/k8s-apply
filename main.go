@@ -46,22 +46,22 @@ func main() {
 }
 
 type application struct {
-	SentryDSN          string            `required:"true"  arg:"sentry-dsn"           env:"SENTRY_DSN"           usage:"SentryDSN"                                                                                  display:"length"`
+	SentryDSN          string            `required:"true"  arg:"sentry-dsn"           env:"SENTRY_DSN"           usage:"SentryDSN"                                                                                                                                            display:"length"`
 	SentryProxy        string            `required:"false" arg:"sentry-proxy"         env:"SENTRY_PROXY"         usage:"Sentry Proxy"`
 	Listen             string            `required:"true"  arg:"listen"               env:"LISTEN"               usage:"address to listen to"`
 	KafkaBrokers       string            `required:"true"  arg:"kafka-brokers"        env:"KAFKA_BROKERS"        usage:"Comma separated list of Kafka brokers"`
-	BatchSize          int               `required:"true"  arg:"batch-size"           env:"BATCH_SIZE"           usage:"batch consume size"                                                                                          default:"1"`
+	BatchSize          int               `required:"true"  arg:"batch-size"           env:"BATCH_SIZE"           usage:"batch consume size"                                                                                                                                                    default:"1"`
 	DataDir            string            `required:"true"  arg:"datadir"              env:"DATADIR"              usage:"data directory"`
-	Stage              string            `required:"true"  arg:"stage"                env:"STAGE"                usage:"stage whose apply commands this instance consumes; a label, any non-empty name is accepted"                  default:"dev"`
-	ApplyBranch        string            `required:"false" arg:"apply-branch"         env:"APPLY_BRANCH"         usage:"override the branch passed to make as BRANCH; '-' keeps the stage's built-in value"                          default:"-"`
-	TopicPrefix        string            `required:"false" arg:"topic-prefix"         env:"TOPIC_PREFIX"         usage:"override the Kafka topic prefix; '-' keeps the stage's built-in value"                                       default:"-"`
-	RequiresMasterHead string            `required:"false" arg:"requires-master-head" env:"REQUIRES_MASTER_HEAD" usage:"override the master-head guard (true|false); '-' keeps the stage's built-in value"                           default:"-"`
-	RefreshCheckout    string            `required:"false" arg:"refresh-checkout"     env:"REFRESH_CHECKOUT"     usage:"override the pre-apply checkout refresh (true|false); '-' keeps the stage's built-in value"                  default:"-"`
-	RepoDir            string            `required:"true"  arg:"repo-dir"             env:"REPO_DIR"             usage:"path to the deploy repo checkout this stage applies from"                                                    default:"/repo"`
-	Namespace          string            `required:"false" arg:"namespace"            env:"NAMESPACE"            usage:"namespace whose Deployments the post-apply health check reads; defaults to the pod's own"`
-	HealthTimeout      time.Duration     `required:"true"  arg:"health-timeout"       env:"HEALTH_TIMEOUT"       usage:"how long a Deployment may take to become healthy after an apply before it is rolled back"                    default:"5m"`
-	BuildGitVersion    string            `required:"false" arg:"build-git-version"    env:"BUILD_GIT_VERSION"    usage:"Build Git version"                                                                                           default:"dev"`
-	BuildGitCommit     string            `required:"false" arg:"build-git-commit"     env:"BUILD_GIT_COMMIT"     usage:"Build Git commit hash"                                                                                       default:"none"`
+	Stage              string            `required:"true"  arg:"stage"                env:"STAGE"                usage:"stage whose apply commands this instance consumes; a label, any non-empty name is accepted"                                                                            default:"dev"`
+	ApplyBranch        string            `required:"false" arg:"apply-branch"         env:"APPLY_BRANCH"         usage:"override the branch passed to make as BRANCH; '-' keeps the stage's built-in value"                                                                                    default:"-"`
+	TopicPrefix        string            `required:"false" arg:"topic-prefix"         env:"TOPIC_PREFIX"         usage:"override the Kafka topic prefix; '-' keeps the stage's built-in value"                                                                                                 default:"-"`
+	RequiresMasterHead string            `required:"false" arg:"requires-master-head" env:"REQUIRES_MASTER_HEAD" usage:"override the master-head guard (true|false); '-' keeps the stage's built-in value"                                                                                     default:"-"`
+	RefreshCheckout    string            `required:"false" arg:"refresh-checkout"     env:"REFRESH_CHECKOUT"     usage:"override the pre-apply checkout refresh (true|false); '-' keeps the stage's built-in value"                                                                            default:"-"`
+	RepoDir            string            `required:"true"  arg:"repo-dir"             env:"REPO_DIR"             usage:"path to the deploy repo checkout this stage applies from"                                                                                                              default:"/repo"`
+	Namespace          string            `required:"false" arg:"namespace"            env:"NAMESPACE"            usage:"default namespace for Deployments whose manifest declares no literal namespace (a manifest's own metadata.namespace wins); defaults to the pod's own"`
+	HealthTimeout      time.Duration     `required:"true"  arg:"health-timeout"       env:"HEALTH_TIMEOUT"       usage:"how long a Deployment may take to become healthy after an apply before it is rolled back"                                                                              default:"5m"`
+	BuildGitVersion    string            `required:"false" arg:"build-git-version"    env:"BUILD_GIT_VERSION"    usage:"Build Git version"                                                                                                                                                     default:"dev"`
+	BuildGitCommit     string            `required:"false" arg:"build-git-commit"     env:"BUILD_GIT_COMMIT"     usage:"Build Git commit hash"                                                                                                                                                 default:"none"`
 	BuildDate          *libtime.DateTime `required:"false" arg:"build-date"           env:"BUILD_DATE"           usage:"Build timestamp (RFC3339)"`
 }
 
@@ -103,7 +103,11 @@ func (a *application) Run(ctx context.Context, sentryClient libsentry.Client) er
 	}
 	defer db.Close()
 
-	deploymentClient, err := a.createDeploymentClient(ctx)
+	namespace, err := a.resolveNamespace(ctx, serviceAccountNamespaceFile)
+	if err != nil {
+		return err
+	}
+	deploymentClient, err := a.createDeploymentClient(ctx, namespace)
 	if err != nil {
 		return err
 	}
@@ -118,6 +122,7 @@ func (a *application) Run(ctx context.Context, sentryClient libsentry.Client) er
 			config,
 			a.RepoDir,
 			deploymentClient,
+			namespace,
 			a.HealthTimeout,
 		),
 		a.createHTTPServer(db),
@@ -183,22 +188,46 @@ func (a *application) stageConfig(
 // namespace.
 const serviceAccountNamespaceFile = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
 
+// resolveNamespace returns the default namespace for Deployments whose manifest
+// declares no literal metadata.namespace: NAMESPACE when set, otherwise the
+// pod's own namespace from the service-account file. An empty result is a
+// startup failure so the health check never resolves to an empty namespace.
+func (a *application) resolveNamespace(
+	ctx context.Context,
+	namespaceFile string,
+) (string, error) {
+	if a.Namespace != "" {
+		return a.Namespace, nil
+	}
+	// #nosec G304 -- namespaceFile is the pod's service-account namespace path.
+	content, err := os.ReadFile(namespaceFile)
+	if err != nil {
+		return "", errors.Wrapf(ctx, err, "read pod namespace failed; set NAMESPACE")
+	}
+	namespace := strings.TrimSpace(string(content))
+	if namespace == "" {
+		return "", errors.Errorf(
+			ctx,
+			"pod namespace file '%s' is empty; set NAMESPACE",
+			namespaceFile,
+		)
+	}
+	return namespace, nil
+}
+
 // createDeploymentClient builds the in-cluster client the post-apply health
-// check reads and restores Deployments through. Its Role is namespaced, so the
-// client is scoped to the pod's own namespace unless NAMESPACE overrides it.
+// check reads and restores Deployments through. Each read and restore names the
+// Deployment's own namespace; namespace is the resolved default for manifests
+// that declare none.
 //
 // Running outside a cluster is a startup failure rather than a silently
 // skipped check: an apply service that cannot observe the stage would report
 // success on every broken rollout, which is the defect this check exists for.
-func (a *application) createDeploymentClient(ctx context.Context) (apply.DeploymentClient, error) {
-	namespace := a.Namespace
-	if namespace == "" {
-		content, err := os.ReadFile(serviceAccountNamespaceFile)
-		if err != nil {
-			return nil, errors.Wrapf(ctx, err, "read pod namespace failed; set NAMESPACE")
-		}
-		namespace = strings.TrimSpace(string(content))
-	}
+func (a *application) createDeploymentClient(
+	ctx context.Context,
+	namespace string,
+) (apply.DeploymentClient, error) {
+	glog.V(2).Infof("deployment health check default namespace '%s'", namespace)
 	config, err := rest.InClusterConfig()
 	if err != nil {
 		return nil, errors.Wrapf(ctx, err, "create in-cluster config failed")
@@ -207,7 +236,7 @@ func (a *application) createDeploymentClient(ctx context.Context) (apply.Deploym
 	if err != nil {
 		return nil, errors.Wrapf(ctx, err, "create kubernetes clientset failed")
 	}
-	return apply.NewDeploymentClient(clientset, namespace), nil
+	return apply.NewDeploymentClient(clientset), nil
 }
 
 func (a *application) createHTTPServer(

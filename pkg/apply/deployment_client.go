@@ -71,37 +71,46 @@ func (s DeploymentStatus) Healthy() bool {
 
 //counterfeiter:generate -o ../../mocks/deployment-client.go --fake-name DeploymentClient . DeploymentClient
 
-// DeploymentClient reads and restores the Deployments of the stage namespace.
+// DeploymentClient reads and restores Deployments, each call naming the
+// namespace the Deployment lives in.
 type DeploymentClient interface {
 	// Images returns the Deployment's container images, or nil when the
 	// Deployment does not exist yet.
-	Images(ctx context.Context, name string) (ContainerImages, error)
-	Status(ctx context.Context, name string) (*DeploymentStatus, error)
-	SetImages(ctx context.Context, name string, images ContainerImages) error
+	Images(ctx context.Context, namespace, name string) (ContainerImages, error)
+	Status(ctx context.Context, namespace, name string) (*DeploymentStatus, error)
+	SetImages(ctx context.Context, namespace, name string, images ContainerImages) error
 }
 
-// NewDeploymentClient returns a DeploymentClient scoped to one namespace.
-func NewDeploymentClient(clientset kubernetes.Interface, namespace string) DeploymentClient {
-	return &deploymentClient{clientset: clientset, namespace: namespace}
+// NewDeploymentClient returns a DeploymentClient that scopes each read and
+// restore to the namespace passed to the call.
+func NewDeploymentClient(clientset kubernetes.Interface) DeploymentClient {
+	return &deploymentClient{clientset: clientset}
 }
 
 type deploymentClient struct {
 	clientset kubernetes.Interface
-	namespace string
 }
 
-func (d *deploymentClient) get(ctx context.Context, name string) (*appsv1.Deployment, error) {
+func (d *deploymentClient) get(
+	ctx context.Context,
+	namespace string,
+	name string,
+) (*appsv1.Deployment, error) {
 	deployment, err := d.clientset.AppsV1().
-		Deployments(d.namespace).
+		Deployments(namespace).
 		Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
-		return nil, errors.Wrapf(ctx, err, "get deployment '%s/%s' failed", d.namespace, name)
+		return nil, errors.Wrapf(ctx, err, "get deployment '%s/%s' failed", namespace, name)
 	}
 	return deployment, nil
 }
 
-func (d *deploymentClient) Images(ctx context.Context, name string) (ContainerImages, error) {
-	deployment, err := d.get(ctx, name)
+func (d *deploymentClient) Images(
+	ctx context.Context,
+	namespace string,
+	name string,
+) (ContainerImages, error) {
+	deployment, err := d.get(ctx, namespace, name)
 	// IsNotFound unwraps with errors.As, so the wrap in get does not hide it.
 	if apierrors.IsNotFound(err) {
 		return nil, nil
@@ -116,8 +125,12 @@ func (d *deploymentClient) Images(ctx context.Context, name string) (ContainerIm
 	return images, nil
 }
 
-func (d *deploymentClient) Status(ctx context.Context, name string) (*DeploymentStatus, error) {
-	deployment, err := d.get(ctx, name)
+func (d *deploymentClient) Status(
+	ctx context.Context,
+	namespace string,
+	name string,
+) (*DeploymentStatus, error) {
+	deployment, err := d.get(ctx, namespace, name)
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +157,7 @@ type containerImagePatch struct {
 // patch merges containers by name, so it touches nothing but the image fields.
 func (d *deploymentClient) SetImages(
 	ctx context.Context,
+	namespace string,
 	name string,
 	images ContainerImages,
 ) error {
@@ -166,9 +180,9 @@ func (d *deploymentClient) SetImages(
 		return errors.Wrapf(ctx, err, "marshal image patch failed")
 	}
 	if _, err := d.clientset.AppsV1().
-		Deployments(d.namespace).
+		Deployments(namespace).
 		Patch(ctx, name, types.StrategicMergePatchType, body, metav1.PatchOptions{}); err != nil {
-		return errors.Wrapf(ctx, err, "patch deployment '%s/%s' failed", d.namespace, name)
+		return errors.Wrapf(ctx, err, "patch deployment '%s/%s' failed", namespace, name)
 	}
 	return nil
 }

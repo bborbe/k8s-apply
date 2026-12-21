@@ -48,17 +48,18 @@ type healthCheckedApplier struct {
 }
 
 func (h *healthCheckedApplier) Apply(ctx context.Context, component *Component) error {
-	names, err := h.finder.Find(ctx, component)
+	refs, err := h.finder.Find(ctx, component)
 	if err != nil {
 		return errors.Wrapf(ctx, err, "refusing to apply component '%s'", component.Path)
 	}
-	before := make(map[string]ContainerImages, len(names))
-	for _, name := range names {
-		images, err := h.client.Images(ctx, name)
+	before := make(map[DeploymentRef]ContainerImages, len(refs))
+	for _, ref := range refs {
+		glog.Infof("health check deployment %s/%s", ref.Namespace, ref.Name)
+		images, err := h.client.Images(ctx, ref.Namespace, ref.Name)
 		if err != nil {
 			return errors.Wrapf(ctx, err, "capture pre-apply images of '%s' failed", component.Path)
 		}
-		before[name] = images
+		before[ref] = images
 	}
 
 	// An apply that fails leaves nothing new to observe: the health check and
@@ -73,15 +74,15 @@ func (h *healthCheckedApplier) Apply(ctx context.Context, component *Component) 
 	}
 
 	var failures []string
-	for _, name := range names {
-		if reason := h.waitHealthy(ctx, name); reason != "" {
-			failures = append(failures, fmt.Sprintf("deployment '%s': %s", name, reason))
+	for _, ref := range refs {
+		if reason := h.waitHealthy(ctx, ref); reason != "" {
+			failures = append(failures, fmt.Sprintf("deployment '%s': %s", ref, reason))
 		}
 	}
 	if len(failures) == 0 {
 		return nil
 	}
-	restored := h.restore(ctx, names, before)
+	restored := h.restore(ctx, refs, before)
 	return errors.Errorf(
 		ctx,
 		"post-apply health check failed for '%s': %s; %s",
@@ -93,7 +94,7 @@ func (h *healthCheckedApplier) Apply(ctx context.Context, component *Component) 
 
 // waitHealthy polls until the rollout is healthy or the timeout passes, and
 // returns an empty string on success or the reason it failed.
-func (h *healthCheckedApplier) waitHealthy(ctx context.Context, name string) string {
+func (h *healthCheckedApplier) waitHealthy(ctx context.Context, ref DeploymentRef) string {
 	ctx, cancel := context.WithTimeout(ctx, h.timeout)
 	defer cancel()
 	ticker := time.NewTicker(h.pollInterval)
@@ -102,7 +103,7 @@ func (h *healthCheckedApplier) waitHealthy(ctx context.Context, name string) str
 	var last *DeploymentStatus
 	var lastErr error
 	for {
-		status, err := h.client.Status(ctx, name)
+		status, err := h.client.Status(ctx, ref.Namespace, ref.Name)
 		if err == nil && status.Healthy() {
 			return ""
 		}
@@ -134,27 +135,27 @@ func (h *healthCheckedApplier) waitHealthy(ctx context.Context, name string) str
 // changed, and describes what it did for the result entry.
 func (h *healthCheckedApplier) restore(
 	ctx context.Context,
-	names []string,
-	before map[string]ContainerImages,
+	refs []DeploymentRef,
+	before map[DeploymentRef]ContainerImages,
 ) []string {
 	var restored []string
-	for _, name := range names {
-		previous := before[name]
+	for _, ref := range refs {
+		previous := before[ref]
 		if previous == nil {
 			restored = append(
 				restored,
 				fmt.Sprintf(
 					"deployment '%s' did not exist before the apply: nothing to restore",
-					name,
+					ref,
 				),
 			)
 			continue
 		}
-		current, err := h.client.Images(ctx, name)
+		current, err := h.client.Images(ctx, ref.Namespace, ref.Name)
 		if err != nil {
 			restored = append(
 				restored,
-				fmt.Sprintf("deployment '%s' restore skipped, read images failed: %v", name, err),
+				fmt.Sprintf("deployment '%s' restore skipped, read images failed: %v", ref, err),
 			)
 			continue
 		}
@@ -163,23 +164,23 @@ func (h *healthCheckedApplier) restore(
 				restored,
 				fmt.Sprintf(
 					"deployment '%s' image unchanged (%s): nothing to restore",
-					name,
+					ref,
 					previous,
 				),
 			)
 			continue
 		}
-		if err := h.client.SetImages(ctx, name, previous); err != nil {
+		if err := h.client.SetImages(ctx, ref.Namespace, ref.Name, previous); err != nil {
 			restored = append(
 				restored,
-				fmt.Sprintf("deployment '%s' restore of image %s failed: %v", name, previous, err),
+				fmt.Sprintf("deployment '%s' restore of image %s failed: %v", ref, previous, err),
 			)
 			continue
 		}
-		glog.V(1).Infof("restored deployment %s image %s -> %s", name, current, previous)
+		glog.V(1).Infof("restored deployment %s image %s -> %s", ref, current, previous)
 		restored = append(
 			restored,
-			fmt.Sprintf("restored deployment '%s' image %s -> %s", name, current, previous),
+			fmt.Sprintf("restored deployment '%s' image %s -> %s", ref, current, previous),
 		)
 	}
 	return restored

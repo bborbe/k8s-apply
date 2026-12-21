@@ -9,25 +9,25 @@ import (
 )
 
 type DeploymentFinder struct {
-	FindStub        func(context.Context, *apply.Component) ([]string, error)
+	FindStub        func(context.Context, *apply.Component) ([]apply.DeploymentRef, error)
 	findMutex       sync.RWMutex
 	findArgsForCall []struct {
 		arg1 context.Context
 		arg2 *apply.Component
 	}
 	findReturns struct {
-		result1 []string
+		result1 []apply.DeploymentRef
 		result2 error
 	}
 	findReturnsOnCall map[int]struct {
-		result1 []string
+		result1 []apply.DeploymentRef
 		result2 error
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *DeploymentFinder) Find(arg1 context.Context, arg2 *apply.Component) ([]string, error) {
+func (fake *DeploymentFinder) Find(arg1 context.Context, arg2 *apply.Component) ([]apply.DeploymentRef, error) {
 	fake.findMutex.Lock()
 	ret, specificReturn := fake.findReturnsOnCall[len(fake.findArgsForCall)]
 	fake.findArgsForCall = append(fake.findArgsForCall, struct {
@@ -53,7 +53,7 @@ func (fake *DeploymentFinder) FindCallCount() int {
 	return len(fake.findArgsForCall)
 }
 
-func (fake *DeploymentFinder) FindCalls(stub func(context.Context, *apply.Component) ([]string, error)) {
+func (fake *DeploymentFinder) FindCalls(stub func(context.Context, *apply.Component) ([]apply.DeploymentRef, error)) {
 	fake.findMutex.Lock()
 	defer fake.findMutex.Unlock()
 	fake.FindStub = stub
@@ -66,28 +66,28 @@ func (fake *DeploymentFinder) FindArgsForCall(i int) (context.Context, *apply.Co
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *DeploymentFinder) FindReturns(result1 []string, result2 error) {
+func (fake *DeploymentFinder) FindReturns(result1 []apply.DeploymentRef, result2 error) {
 	fake.findMutex.Lock()
 	defer fake.findMutex.Unlock()
 	fake.FindStub = nil
 	fake.findReturns = struct {
-		result1 []string
+		result1 []apply.DeploymentRef
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *DeploymentFinder) FindReturnsOnCall(i int, result1 []string, result2 error) {
+func (fake *DeploymentFinder) FindReturnsOnCall(i int, result1 []apply.DeploymentRef, result2 error) {
 	fake.findMutex.Lock()
 	defer fake.findMutex.Unlock()
 	fake.FindStub = nil
 	if fake.findReturnsOnCall == nil {
 		fake.findReturnsOnCall = make(map[int]struct {
-			result1 []string
+			result1 []apply.DeploymentRef
 			result2 error
 		})
 	}
 	fake.findReturnsOnCall[i] = struct {
-		result1 []string
+		result1 []apply.DeploymentRef
 		result2 error
 	}{result1, result2}
 }
