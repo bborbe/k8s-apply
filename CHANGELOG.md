@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 Please choose versions by [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+- fix: resolve each checked Deployment's namespace from its own manifest (`metadata.namespace`, falling back to `NAMESPACE` or the pod's namespace when absent or templated) instead of one fixed namespace, so a component whose Deployment lives outside the apply service's own namespace (e.g. `karma` in `monitoring` on sun) is health-checked where it actually lives rather than timing out with a false Failure
+
 ## v0.28.0
 
 - fix: keep the apply consumer's committed offset across pod restarts by storing consumer-group offsets in Kafka instead of the pod-local BoltDB under the ephemeral /data emptyDir; a restart now resumes at the last processed offset instead of replaying from offset(oldest)

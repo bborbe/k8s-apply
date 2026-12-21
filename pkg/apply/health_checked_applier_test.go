@@ -7,6 +7,8 @@ package apply_test
 import (
 	"context"
 	stderrors "errors"
+	"os"
+	"path/filepath"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -28,6 +30,7 @@ var _ = Describe("HealthCheckedApplier", func() {
 		broken    *apply.DeploymentStatus
 		oldImages apply.ContainerImages
 		newImages apply.ContainerImages
+		defaultNS apply.DeploymentRef
 	)
 
 	BeforeEach(func() {
@@ -51,7 +54,8 @@ var _ = Describe("HealthCheckedApplier", func() {
 		}
 		oldImages = apply.ContainerImages{"service": "registry/sentry-proxy:v0.5.1"}
 		newImages = apply.ContainerImages{"service": "registry/sentry-proxy:v0.5.2"}
-		finder.FindReturns([]string{"sentry-proxy"}, nil)
+		defaultNS = apply.DeploymentRef{Namespace: "default-ns", Name: "sentry-proxy"}
+		finder.FindReturns([]apply.DeploymentRef{defaultNS}, nil)
 	})
 
 	It("leaves a healthy apply in place", func() {
@@ -61,6 +65,12 @@ var _ = Describe("HealthCheckedApplier", func() {
 		Expect(applier.Apply(ctx, component)).To(Succeed())
 		Expect(inner.ApplyCallCount()).To(Equal(1))
 		Expect(client.SetImagesCallCount()).To(Equal(0))
+		_, namespace, name := client.ImagesArgsForCall(0)
+		Expect(namespace).To(Equal("default-ns"))
+		Expect(name).To(Equal("sentry-proxy"))
+		_, namespace, name = client.StatusArgsForCall(0)
+		Expect(namespace).To(Equal("default-ns"))
+		Expect(name).To(Equal("sentry-proxy"))
 	})
 
 	It("restores the pre-apply image when the stage fails its check", func() {
@@ -76,12 +86,72 @@ var _ = Describe("HealthCheckedApplier", func() {
 		).To(ContainSubstring("post-apply health check failed for 'sentry-proxy'"))
 		Expect(err.Error()).To(ContainSubstring("unavailable 1"))
 		Expect(err.Error()).To(ContainSubstring(
-			"restored deployment 'sentry-proxy' image service=registry/sentry-proxy:v0.5.2 -> service=registry/sentry-proxy:v0.5.1",
+			"restored deployment 'default-ns/sentry-proxy' image service=registry/sentry-proxy:v0.5.2 -> service=registry/sentry-proxy:v0.5.1",
 		))
 		Expect(client.SetImagesCallCount()).To(Equal(1))
-		_, name, images := client.SetImagesArgsForCall(0)
+		_, namespace, name, images := client.SetImagesArgsForCall(0)
+		Expect(namespace).To(Equal("default-ns"))
 		Expect(name).To(Equal("sentry-proxy"))
 		Expect(images).To(Equal(oldImages))
+	})
+
+	It("checks and restores a Deployment in a namespace other than the default", func() {
+		finder.FindReturns([]apply.DeploymentRef{
+			{Namespace: "monitoring", Name: "karma"},
+		}, nil)
+		client.ImagesReturnsOnCall(0, oldImages, nil)
+		client.ImagesReturnsOnCall(1, newImages, nil)
+		client.StatusReturns(broken, nil)
+
+		err := applier.Apply(ctx, component)
+
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("monitoring/karma"))
+		_, namespace, name := client.ImagesArgsForCall(0)
+		Expect(namespace).To(Equal("monitoring"))
+		Expect(name).To(Equal("karma"))
+		_, namespace, name = client.StatusArgsForCall(0)
+		Expect(namespace).To(Equal("monitoring"))
+		Expect(name).To(Equal("karma"))
+		Expect(client.SetImagesCallCount()).To(Equal(1))
+		_, namespace, name, images := client.SetImagesArgsForCall(0)
+		Expect(namespace).To(Equal("monitoring"))
+		Expect(name).To(Equal("karma"))
+		Expect(images).To(Equal(oldImages))
+	})
+
+	It("resolves a manifest namespace with the real finder", func() {
+		dir := GinkgoT().TempDir()
+		manifest := `kind: Deployment
+metadata:
+  name: karma
+  namespace: monitoring
+`
+		Expect(
+			os.WriteFile(filepath.Join(dir, "karma-deploy.yaml"), []byte(manifest), 0o600),
+		).To(Succeed())
+		realFinder := apply.NewDeploymentFinder("default-ns")
+		realApplier := apply.NewHealthCheckedApplier(
+			inner,
+			realFinder,
+			client,
+			50*time.Millisecond,
+			5*time.Millisecond,
+		)
+		client.ImagesReturns(oldImages, nil)
+		client.StatusReturns(healthy, nil)
+
+		Expect(
+			realApplier.Apply(ctx, &apply.Component{Path: "karma", Dir: dir}),
+		).To(Succeed())
+		Expect(client.ImagesCallCount()).To(Equal(1))
+		_, namespace, name := client.ImagesArgsForCall(0)
+		Expect(namespace).To(Equal("monitoring"))
+		Expect(name).To(Equal("karma"))
+		Expect(client.StatusCallCount()).To(Equal(1))
+		_, namespace, name = client.StatusArgsForCall(0)
+		Expect(namespace).To(Equal("monitoring"))
+		Expect(name).To(Equal("karma"))
 	})
 
 	It("recovers when the rollout becomes healthy before the timeout", func() {

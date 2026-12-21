@@ -33,12 +33,13 @@ func CreateCommandConsumer(
 	config apply.StageConfig,
 	repoDir string,
 	deploymentClient apply.DeploymentClient,
+	defaultNamespace string,
 	healthCheckTimeout time.Duration,
 ) run.Func {
 	logSamplerFactory := log.DefaultSamplerFactory
 	applier := apply.NewHealthCheckedApplier(
 		apply.NewApplier(stage, config, repoDir, logSamplerFactory),
-		apply.NewDeploymentFinder(),
+		apply.NewDeploymentFinder(defaultNamespace),
 		deploymentClient,
 		healthCheckTimeout,
 		5*time.Second,
