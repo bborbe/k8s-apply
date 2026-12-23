@@ -144,7 +144,7 @@ bborbe/nuke/k8s-apply/
 Deploy with that component's own target, which is how every other service in the fleet deploys:
 
 ```bash
-cd ~/Documents/workspaces/nuke-dev/k8s-apply && BRANCH=dev make apply
+cd $HOME/code/nuke-dev/k8s-apply && BRANCH=dev make apply
 ```
 
 The component renders every manifest through `teamvault-cli config parse` and applies it with the
